@@ -19,7 +19,7 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json
 )
 
 
@@ -137,14 +137,26 @@ class DynamicDegree:
         return frame_list
 
 
-
+def cal_dynamic_degree(video_path, cache_result_path, dynamic):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    score_per_video = dynamic.infer(video_path)
+    results = {'video_path': video_path, 'video_results': score_per_video}
+    save_json(results, cache_result_path)
+    return results
 def dynamic_degree(dynamic, video_list):
+    
     sim = []
     video_results = []
     for video_path in tqdm(video_list, disable=get_rank() > 0):
-        score_per_video = dynamic.infer(video_path)
-        video_results.append({'video_path': video_path, 'video_results': score_per_video})
+        cache_video_root = os.path.dirname(video_path)
+        cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+        cache_result_path= os.path.join(cache_video_root+'_results', 'dynamic_degree', cache_video_name)
+        results = cal_dynamic_degree(video_path, cache_result_path, dynamic)
+        score_per_video = results['video_results']
         sim.append(score_per_video)
+        video_results.append(results)
     avg_score = np.mean(sim)
     return avg_score, video_results
 

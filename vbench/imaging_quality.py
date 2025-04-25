@@ -3,14 +3,14 @@ from tqdm import tqdm
 from torchvision import transforms
 from pyiqa.archs.musiq_arch import MUSIQ
 from vbench.utils import load_video, load_dimension_info
-
+import os
 from .distributed import (
     get_world_size,
     get_rank,
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json
 )
 
 
@@ -36,6 +36,22 @@ def transform(images, preprocess_mode='shorter'):
         raise ValueError("Please recheck imaging_quality_mode")
     return images / 255.
 
+
+def cal_imaging_quality(video_path, cache_result_path, model, device, preprocess_mode):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    images = load_video(video_path)
+    images = transform(images, preprocess_mode)
+    acc_score_video = 0.
+    for i in range(len(images)):
+        frame = images[i].unsqueeze(0).to(device)
+        score = model(frame)
+        acc_score_video += float(score)
+    results = {'video_path': video_path, 'video_results': acc_score_video/len(images)}
+    save_json(results, cache_result_path)
+    return results
+
 def technical_quality(model, video_list, device, **kwargs):
     if 'imaging_quality_preprocessing_mode' not in kwargs:
         preprocess_mode = 'longer'
@@ -43,14 +59,11 @@ def technical_quality(model, video_list, device, **kwargs):
         preprocess_mode = kwargs['imaging_quality_preprocessing_mode']
     video_results = []
     for video_path in tqdm(video_list, disable=get_rank() > 0):
-        images = load_video(video_path)
-        images = transform(images, preprocess_mode)
-        acc_score_video = 0.
-        for i in range(len(images)):
-            frame = images[i].unsqueeze(0).to(device)
-            score = model(frame)
-            acc_score_video += float(score)
-        video_results.append({'video_path': video_path, 'video_results': acc_score_video/len(images)})
+        cache_video_root = os.path.dirname(video_path)
+        cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+        cache_result_path= os.path.join(cache_video_root+'_results', 'imaging_quality', cache_video_name)
+        results = cal_imaging_quality(video_path, cache_result_path, model, device, preprocess_mode)
+        video_results.append(results)
     average_score = sum([o['video_results'] for o in video_results]) / len(video_results)
     average_score = average_score / 100.
     return average_score, video_results

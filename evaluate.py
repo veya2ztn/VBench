@@ -106,7 +106,7 @@ def parse_args():
 def main():
     args = parse_args()
 
-    dist_init()
+    # dist_init()
     print0(f'args: {args}')
     device = torch.device("cuda")
     my_VBench = VBench(device, args.full_json_dir, args.output_path)

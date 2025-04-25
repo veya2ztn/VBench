@@ -14,13 +14,20 @@ class VBenchI2V(VBench):
     def build_full_dimension_list(self, ):
         return self.i2v_dims + self.quality_dims
 
-    def evaluate(self, videos_path, name, dimension_list=None, custom_image_folder=None, mode='vbench_standard', local=False, read_frame=False, resolution="1-1", **kwargs):
+    def evaluate(self, videos_path, name, dimension_list=None, custom_image_folder=None, mode='vbench_standard', 
+                 local=False, read_frame=False, resolution="1-1", 
+                 partion_num=None, part_idx=None, **kwargs):
         results_dict = {}
         if dimension_list is None:
             dimension_list = self.build_full_dimension_list()
         submodules_dict = init_submodules(dimension_list, local=local, read_frame=read_frame, resolution=resolution)
         # print('BEFORE BUILDING')
-        cur_full_info_path = self.build_full_info_json(videos_path, name, dimension_list, custom_image_folder=custom_image_folder, mode=mode)
+
+        cur_full_info_path = self.build_full_info_json(videos_path, name, dimension_list, 
+                                                       custom_image_folder=custom_image_folder, 
+                                                       mode=mode, 
+                                                       partion_num=partion_num, 
+                                                       part_idx=part_idx)
         # print('AFTER BUILDING')
         for dimension in dimension_list:
             try:
@@ -35,6 +42,8 @@ class VBenchI2V(VBench):
             print(f'cur_full_info_path: {cur_full_info_path}') # TODO: to delete
             results = evaluate_func(cur_full_info_path, self.device, submodules_list, **kwargs)
             results_dict[dimension] = results
+        if partion_num is not None:
+            name = f'{name}_part_{part_idx}of{partion_num}'
         output_name = os.path.join(self.output_path, name+'_eval_results.json')
         save_json(results_dict, output_name)
         print(f'Evaluation results saved to {output_name}')

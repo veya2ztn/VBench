@@ -15,7 +15,7 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json
 )
 
 
@@ -41,6 +41,22 @@ def check_generate(key_info, predictions):
             cur_cnt+=1
     return cur_cnt
 
+def cal_object_class(video_path, cache_result_path, model, object_info):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    video_tensor = load_video(video_path, num_frames=16)
+    _, _, h, w = video_tensor.size()
+    if min(h,w) > 768:
+        scale = 720./min(h,w)
+        output_tensor = transforms.Resize(size=( int(scale * h), int(scale * w) ),)(video_tensor)
+        video_tensor=output_tensor
+    cur_video_pred = get_dect_from_grit(model, video_tensor.permute(0,2,3,1))
+    cur_success_frame_count = check_generate(object_info, cur_video_pred)
+    cur_success_frame_rate = cur_success_frame_count/len(cur_video_pred)
+    results = {'video_path': video_path, 'video_results': cur_success_frame_rate,'success_frame_count': cur_success_frame_count,'frame_count': len(cur_video_pred)}
+    save_json(results, cache_result_path)
+
 def object_class(model, video_dict, device):
     success_frame_count, frame_count = 0,0
     video_results = []
@@ -49,22 +65,13 @@ def object_class(model, video_dict, device):
             raise "Auxiliary info is not in json, please check your json."
         object_info = info['auxiliary_info']['object']
         for video_path in info['video_list']:
-            video_tensor = load_video(video_path, num_frames=16)
-            _, _, h, w = video_tensor.size()
-            if min(h,w) > 768:
-                scale = 720./min(h,w)
-                output_tensor = transforms.Resize(size=( int(scale * h), int(scale * w) ),)(video_tensor)
-                video_tensor=output_tensor
-            cur_video_pred = get_dect_from_grit(model, video_tensor.permute(0,2,3,1))
-            cur_success_frame_count = check_generate(object_info, cur_video_pred)
-            cur_success_frame_rate = cur_success_frame_count/len(cur_video_pred)
-            success_frame_count += cur_success_frame_count
-            frame_count += len(cur_video_pred)
-            video_results.append({
-                'video_path': video_path, 
-                'video_results': cur_success_frame_rate,
-                'success_frame_count': cur_success_frame_count,
-                'frame_count': len(cur_video_pred)})
+            cache_video_root = os.path.dirname(video_path)
+            cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+            cache_result_path= os.path.join(cache_video_root+'_results', 'object_class', object_info, cache_video_name)
+            results = cal_object_class(video_path, cache_result_path, model, object_info)
+            success_frame_count+=results['success_frame_count']
+            frame_count+=results['frame_count']
+            video_results.append(results)
     success_rate = success_frame_count / frame_count
     return success_rate, video_results
         

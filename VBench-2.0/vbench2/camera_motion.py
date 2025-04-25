@@ -217,7 +217,11 @@ def camera_motion(prompt_dict_ls, camera):
             scene_list = split_video_into_scenes(video_path, 5.0)
             if len(scene_list)!=0:
                 end_frame = int(scene_list[0][1].get_frames())
-            video_reader = decord.VideoReader(video_path)
+            try:
+                video_reader = decord.VideoReader(video_path)
+            except Exception as e:
+                print(f"Error loading video {video_path}: {e}")
+                continue
             video = video_reader.get_batch(range(len(video_reader))) 
             frame_count, height, width = video.shape[0], video.shape[1], video.shape[2]
             video = video.permute(0, 3, 1, 2)[None].float().cuda() # B T C H W

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .distributed import get_rank, print0
 
-
+import numpy as np
 class VBench(object):
     def __init__(self, device, full_info_dir, output_path):
         self.device = device                        # cuda or cpu
@@ -41,7 +41,10 @@ class VBench(object):
         return image_dict
  
 
-    def build_full_info_json(self, videos_path, name, dimension_list, prompt_list=[],  special_str='', verbose=False, custom_image_folder=None, mode='vbench_standard', **kwargs):
+    def build_full_info_json(self, videos_path, name, dimension_list, prompt_list=[],  
+                             special_str='', verbose=False, 
+                             custom_image_folder=None, 
+                             mode='vbench_standard', partion_num=None, part_idx=None, **kwargs):
         cur_full_info_list=[] # to save the prompt and video path info for the current dimensions
         if mode=='custom_input':
             self.check_dimension_requires_extra_info(dimension_list)
@@ -125,6 +128,8 @@ class VBench(object):
             with open(f'{CUR_DIR}/prompts_per_category/{category}.txt', 'r') as f:
                 video_prompts = [line.strip() for line in f.readlines()]
 
+            
+
             for prompt in video_prompts:
                 video_list = []
                 for filename in video_names:
@@ -145,6 +150,11 @@ class VBench(object):
             full_info_list = load_json(self.full_info_dir)
             video_names = os.listdir(videos_path)
             postfix = Path(video_names[0]).suffix
+            if partion_num is not None:
+                assert part_idx is not None, "Please specify the partition index with --part_idx"
+                assert part_idx < partion_num, f"Partition index {part_idx} should be less than {partion_num}"
+                full_info_list = np.array_split(full_info_list, partion_num)[part_idx]
+                name = f'{name}_part_{part_idx}of{partion_num}'
             for prompt_dict in full_info_list:
                 # if the prompt belongs to any dimension we want to evaluate
                 if set(dimension_list) & set(prompt_dict["dimension"]): 
@@ -164,7 +174,7 @@ class VBench(object):
         
         cur_full_info_path = os.path.join(self.output_path, name+'_full_info.json')
         save_json(cur_full_info_list, cur_full_info_path)
-        print0(f'Evaluation meta data saved to {cur_full_info_path}')
+        print0(f'Evaluation meta data (num={len(cur_full_info_list)}) saved to {cur_full_info_path}')
         return cur_full_info_path
 
 

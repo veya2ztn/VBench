@@ -15,7 +15,7 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json
 )
 
 logging.basicConfig(level = logging.INFO,format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -55,6 +55,30 @@ def check_generate(color_key, object_key, predictions):
             cur_object +=1
     return cur_object, cur_object_color
 
+def cal_color(video_path, cache_result_path, model, color_info, object_info):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    video_arrays = load_video(video_path, num_frames=16, return_tensor=False)
+    _, h, w, _ = video_arrays.shape
+    if min(h, w) > 768:
+        scale = 720.0 / min(h, w)
+        new_h = int(scale * h)
+        new_w = int(scale * w)
+        resized_video = np.zeros((video_arrays.shape[0], new_h, new_w, 3), dtype=video_arrays.dtype)
+        for i in range(video_arrays.shape[0]):
+            resized_video[i] = cv2.resize(video_arrays[i], (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+        video_arrays = resized_video
+    cur_video_pred = get_dect_from_grit(model ,video_arrays)
+    cur_object, cur_object_color = check_generate(color_info, object_info, cur_video_pred)
+    if cur_object>0:
+        cur_success_frame_rate = cur_object_color/cur_object
+        results = { 'video_path': video_path, 'success': 1, 'video_results': cur_success_frame_rate, 'cur_success_frame_rate': cur_success_frame_rate,}
+    else:
+        results = { 'video_path': video_path, 'success': 0, 'video_results': 0, 'cur_success_frame_rate': 0,}
+    save_json(results, cache_result_path)
+    return results
+
 def color(model, video_dict, device):
     success_frame_count_all, video_count = 0, 0
     video_results = []
@@ -66,26 +90,13 @@ def color(model, video_dict, device):
         object_info = info['prompt']
         object_info = object_info.replace('a ','').replace('an ','').replace(color_info,'').strip()
         for video_path in info['video_list']:
-            video_arrays = load_video(video_path, num_frames=16, return_tensor=False)
-            _, h, w, _ = video_arrays.shape
-            if min(h, w) > 768:
-                scale = 720.0 / min(h, w)
-                new_h = int(scale * h)
-                new_w = int(scale * w)
-                resized_video = np.zeros((video_arrays.shape[0], new_h, new_w, 3), dtype=video_arrays.dtype)
-                for i in range(video_arrays.shape[0]):
-                    resized_video[i] = cv2.resize(video_arrays[i], (new_w, new_h), interpolation=cv2.INTER_LINEAR)
-                video_arrays = resized_video
-            cur_video_pred = get_dect_from_grit(model ,video_arrays)
-            cur_object, cur_object_color = check_generate(color_info, object_info, cur_video_pred)
-            if cur_object>0:
-                cur_success_frame_rate = cur_object_color/cur_object
-                success_frame_count_all += cur_success_frame_rate
-                video_count += 1
-                video_results.append({
-                    'video_path': video_path, 
-                    'video_results': cur_success_frame_rate,
-                    'cur_success_frame_rate': cur_success_frame_rate,})
+            cache_video_root = os.path.dirname(video_path)
+            cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+            cache_result_path= os.path.join(cache_video_root+'_results', 'color', object_info, cache_video_name)
+            results = cal_color(video_path, cache_result_path, model, color_info, object_info)
+            success_frame_count_all += results['cur_success_frame_rate']
+            video_count += results['success']
+            video_results.append(results)
     success_rate = success_frame_count_all / video_count
     return success_rate, video_results
         

@@ -1,9 +1,17 @@
 import os
 import torch
 import pickle
-
+import json
 import torch.distributed
 
+def save_json(data, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        json.dump(data, f)
+
+def load_json(path):
+    with open(path, 'r') as f:
+        return json.load(f)
 
 # ------------------------------------------------------- #
 #                        distributed                      #

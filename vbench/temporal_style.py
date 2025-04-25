@@ -15,7 +15,7 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json
 )
 
 
@@ -40,6 +40,21 @@ def get_predict_label(clip_feature, text_feats_tensor, top=5):
     top_probs, top_labels = label_probs.cpu().topk(top, dim=-1)
     return top_probs, top_labels
 
+@torch.no_grad()
+def cal_temporal_style(video_path, cache_result_path, query, clip_model, image_transform, tokenizer, device, sample):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    images = read_frames_decord_by_fps(video_path, num_frames=8, sample=sample)
+    images = image_transform(images)
+    images = images.to(device)
+    clip_feat = get_vid_features(clip_model,images.unsqueeze(0))
+    text_feat = get_text_features(clip_model, query, tokenizer)
+    logit_per_text =  clip_feat @ text_feat.T
+    score_per_video =  float(logit_per_text[0][0].cpu())
+    results = {'video_path': video_path, 'video_results': score_per_video}
+    save_json(results, cache_result_path)
+    return results
 def temporal_style(clip_model, video_dict, tokenizer, device, sample="middle"):
     sim = []
     video_results = []
@@ -49,18 +64,12 @@ def temporal_style(clip_model, video_dict, tokenizer, device, sample="middle"):
         # text = clip.tokenize([query]).to(device)
         video_list = info['video_list']
         for video_path in video_list:
-            cur_video = []
-            with torch.no_grad():
-                # images = load_video(video_path, num_frames=8)
-                images = read_frames_decord_by_fps(video_path, num_frames=8, sample=sample)
-                images = image_transform(images)
-                images = images.to(device)
-                clip_feat = get_vid_features(clip_model,images.unsqueeze(0))
-                text_feat = get_text_features(clip_model, query, tokenizer)
-                logit_per_text =  clip_feat @ text_feat.T
-                score_per_video =  float(logit_per_text[0][0].cpu())
-                sim.append(score_per_video)
-                video_results.append({'video_path': video_path, 'video_results': score_per_video})
+            cache_video_root = os.path.dirname(video_path)
+            cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+            cache_result_path= os.path.join(cache_video_root+'_results', 'temporal_flickering', cache_video_name)
+            results = cal_temporal_style(video_path, cache_result_path, query, clip_model, image_transform, tokenizer, device, sample)
+            sim.append(results['video_results'])
+            video_results.append(results)
     avg_score = np.mean(sim)
     return avg_score, video_results
 

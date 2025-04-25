@@ -20,51 +20,60 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json   
 )
 
 logging.basicConfig(level = logging.INFO,format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+def cal_subject_consistency(video_path, cache_result_path, model, image_transform, device, read_frame):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    video_sim = 0.0
+    cnt_per_video = 0
+    if read_frame:
+        video_path = video_path[:-4].replace('videos', 'frames').replace(' ', '_')
+        tmp_paths = [os.path.join(video_path, f) for f in sorted(os.listdir(video_path))]
+        images = []
+        for tmp_path in tmp_paths:
+            images.append(image_transform(Image.open(tmp_path)))
+    else:
+        images = load_video(video_path)
+        images = image_transform(images)
+    for i in range(len(images)):
+        with torch.no_grad():
+            image = images[i].unsqueeze(0)
+            image = image.to(device)
+            image_features = model(image)
+            image_features = F.normalize(image_features, dim=-1, p=2)
+            if i == 0:
+                first_image_features = image_features
+            else:
+                sim_pre = max(0.0, F.cosine_similarity(former_image_features, image_features).item())
+                sim_fir = max(0.0, F.cosine_similarity(first_image_features, image_features).item())
+                cur_sim = (sim_pre + sim_fir) / 2
+                video_sim += cur_sim
+                cnt_per_video += 1
+        former_image_features = image_features
+    sim_per_images = video_sim / (len(images) - 1)
+    results = {'video_path': video_path, 'video_results': sim_per_images, 'cnt_per_video': cnt_per_video}
+    save_json(results, cache_result_path)
+    return results
 
 def subject_consistency(model, video_list, device, read_frame):
     sim = 0.0
     cnt = 0
     video_results = []
-    if read_frame:
-        image_transform = dino_transform_Image(224)
-    else:
-        image_transform = dino_transform(224)
+    image_transform = dino_transform_Image(224) if read_frame else dino_transform(224)
     for video_path in tqdm(video_list, disable=get_rank() > 0):
-        video_sim = 0.0
-        if read_frame:
-            video_path = video_path[:-4].replace('videos', 'frames').replace(' ', '_')
-            tmp_paths = [os.path.join(video_path, f) for f in sorted(os.listdir(video_path))]
-            images = []
-            for tmp_path in tmp_paths:
-                images.append(image_transform(Image.open(tmp_path)))
-        else:
-            images = load_video(video_path)
-            images = image_transform(images)
-        for i in range(len(images)):
-            with torch.no_grad():
-                image = images[i].unsqueeze(0)
-                image = image.to(device)
-                image_features = model(image)
-                image_features = F.normalize(image_features, dim=-1, p=2)
-                if i == 0:
-                    first_image_features = image_features
-                else:
-                    sim_pre = max(0.0, F.cosine_similarity(former_image_features, image_features).item())
-                    sim_fir = max(0.0, F.cosine_similarity(first_image_features, image_features).item())
-                    cur_sim = (sim_pre + sim_fir) / 2
-                    video_sim += cur_sim
-                    cnt += 1
-            former_image_features = image_features
-        sim_per_images = video_sim / (len(images) - 1)
-        sim += video_sim
-        video_results.append({'video_path': video_path, 'video_results': sim_per_images})
-    # sim_per_video = sim / (len(video_list) - 1)
+        cache_video_root = os.path.dirname(video_path)
+        cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+        cache_result_path= os.path.join(cache_video_root+'_results', 'subject_consistency', cache_video_name)
+        results = cal_subject_consistency(video_path, cache_result_path, model, image_transform, device, read_frame)
+        sim += results['video_results']
+        cnt += results['cnt_per_video']
+        video_results.append(results)
     sim_per_frame = sim / cnt
     return sim_per_frame, video_results
 

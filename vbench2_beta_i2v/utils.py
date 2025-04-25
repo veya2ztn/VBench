@@ -431,6 +431,7 @@ def init_submodules(dimension_list, local=False, read_frame=False, resolution="1
 
 
 def save_json(data, path, indent=4):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=indent)
 

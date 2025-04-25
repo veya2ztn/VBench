@@ -2,14 +2,14 @@ import numpy as np
 from tqdm import tqdm
 import cv2
 from vbench.utils import load_dimension_info
-
+import os
 from .distributed import (
     get_world_size,
     get_rank,
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json
 )
 
 
@@ -48,17 +48,26 @@ def cal_score(video_path):
     score_seq = mae_seq(frames)
     return (255.0 - np.mean(score_seq).item())/255.0
 
+def cal_temporal_flickering(video_path, cache_result_path):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    score_per_video = cal_score(video_path)
+    results = {'video_path': video_path, 'video_results': score_per_video}
+    save_json(results, cache_result_path)
+    return results
+
 
 def temporal_flickering(video_list):
     sim = []
     video_results = []
     for video_path in tqdm(video_list, disable=get_rank() > 0):
-        try:
-            score_per_video = cal_score(video_path)
-        except AssertionError:
-            continue
-        video_results.append({'video_path': video_path, 'video_results': score_per_video})
-        sim.append(score_per_video)
+        cache_video_root = os.path.dirname(video_path)
+        cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+        cache_result_path= os.path.join(cache_video_root+'_results', 'temporal_flickering', cache_video_name)
+        results = cal_temporal_flickering(video_path, cache_result_path)
+        video_results.append(results)
+        sim.append(results['video_results'])
     avg_score = np.mean(sim)
     return avg_score, video_results
 

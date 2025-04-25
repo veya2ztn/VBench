@@ -4,7 +4,7 @@ import numpy as np
 from tqdm import tqdm
 from math import ceil
 from vbench2_beta_i2v.third_party.cotracker.utils.visualizer import Visualizer
-from vbench2_beta_i2v.utils import load_video, load_dimension_info
+from vbench2_beta_i2v.utils import load_video, load_dimension_info, load_json, save_json
 
 
 def transform(vector):
@@ -166,8 +166,20 @@ def get_type(video_name):
         
     raise ValueError("Not a recognized video name")
 
+def cal_camera_motion(video_path, cache_result_path, camera):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    target_type = get_type(os.path.basename(video_path))
+    predict_results = camera.predict(video_path)
+    video_score = 1.0 if target_type in predict_results else 0.0
+    results = {'video_path': video_path, 'video_results': video_score, 'prompt_type':target_type, 'predict_type': predict_results}
+    save_json(results, cache_result_path)
+    return results
 
 
+
+import json
 def camera_motion(camera, video_list):
     sim = []
     video_results = []
@@ -181,12 +193,14 @@ def camera_motion(camera, video_list):
         "static":[],
     }
     for video_path in tqdm(video_list):
-        target_type = get_type(os.path.basename(video_path))
-        predict_results = camera.predict(video_path)
-
-        video_score = 1.0 if target_type in predict_results else 0.0
+        cache_video_root = os.path.dirname(video_path)
+        cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+        cache_result_path= os.path.join(cache_video_root+'_results', 'camera_motion', cache_video_name)
+        results = cal_camera_motion(video_path, cache_result_path, camera)
+        video_score = results['video_results']
+        target_type = results['prompt_type']
         diff_type_results[target_type].append(video_score)
-        video_results.append({'video_path': video_path, 'video_results': video_score, 'prompt_type':target_type, 'predict_type': predict_results})
+        video_results.append(results)
         sim.append(video_score)
     
     avg_score = np.mean(sim)

@@ -15,7 +15,7 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json
 )
 
 logging.basicConfig(level = logging.INFO,format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -114,6 +114,22 @@ def check_generate(key_info, predictions):
         frame_score.append(max(cur_score))
     return frame_score
 
+def cal_spatial_relationship(video_path, cache_result_path, model, object_info):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    video_tensor = load_video(video_path, num_frames=16)
+    _, _, h, w = video_tensor.size()
+    if min(h,w) > 768:
+        scale = 720./min(h,w)
+        output_tensor = transforms.Resize(size=( int(scale * h), int(scale * w) ),)(video_tensor)
+        video_tensor=output_tensor
+    cur_video_pred = get_dect_from_grit(model, video_tensor.permute(0,2,3,1))
+    cur_video_frame_score = check_generate(object_info, cur_video_pred)
+    cur_success_frame_rate = np.mean(cur_video_frame_score)
+    results = {'video_path': video_path, 'video_results': cur_success_frame_rate, 'frame_results':cur_video_frame_score}
+    save_json(results, cache_result_path)
+    return results
 def spatial_relationship(model, video_dict, device):
     video_results = []
     frame_score_overall = []
@@ -122,17 +138,13 @@ def spatial_relationship(model, video_dict, device):
             raise "Auxiliary info is not in json, please check your json."
         object_info = info['auxiliary_info']['spatial_relationship']
         for video_path in info['video_list']:
-            video_tensor = load_video(video_path, num_frames=16)
-            _, _, h, w = video_tensor.size()
-            if min(h,w) > 768:
-                scale = 720./min(h,w)
-                output_tensor = transforms.Resize(size=( int(scale * h), int(scale * w) ),)(video_tensor)
-                video_tensor=output_tensor
-            cur_video_pred = get_dect_from_grit(model, video_tensor.permute(0,2,3,1))
-            cur_video_frame_score = check_generate(object_info, cur_video_pred)
-            cur_success_frame_rate = np.mean(cur_video_frame_score)
+            cache_video_root = os.path.dirname(video_path)
+            cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+            cache_result_path= os.path.join(cache_video_root+'_results', 'spatial_relationship', object_info, cache_video_name)
+            results = cal_spatial_relationship(video_path, cache_result_path, model, object_info)
+            cur_video_frame_score = results['frame_results']
             frame_score_overall.extend(cur_video_frame_score)
-            video_results.append({'video_path': video_path, 'video_results': cur_success_frame_rate, 'frame_results':cur_video_frame_score})
+            video_results.append(results)
     success_rate = np.mean(frame_score_overall)
     return success_rate, video_results
         

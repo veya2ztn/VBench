@@ -24,7 +24,7 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict,save_json,load_json
 )
 
 
@@ -40,6 +40,41 @@ def build_dict():
             results[number] = cat.lower()
     return results
 
+
+def cal_human_action(video_path, cache_result_path, model, device, data_transform, cat_dict):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    cor_num_per_video = 0
+    cnt_num_per_video = 1 #<--- one video
+    video_label_ls = video_path.split('/')[-1].lower().split('-')[0].split("person is ")[-1].split('_')[0]
+    images = load_video(video_path, data_transform, num_frames=16)
+    images = images.unsqueeze(0)
+    images = images.to(device)
+    with torch.no_grad():
+        logits = torch.sigmoid(model(images))
+        results, indices = torch.topk(logits, 5, dim=1)
+    indices = indices.squeeze().tolist()
+    results = results.squeeze().tolist()
+    results = [round(f, 4) for f in results]
+    cat_ls = []
+    for i in range(5):
+        if results[i] >= 0.85:
+            cat_ls.append(cat_dict[str(indices[i])])
+    flag = False
+    for cat in cat_ls:
+        if cat == video_label_ls:
+            cor_num += 1
+            cor_num_per_video += 1
+            flag = True
+            # print(f"{cnt}: {video_path} correct, top-5: {cat_ls}, logits: {results}", flush=True)
+            break
+    if flag is False:
+        # print(f"{cnt}: {video_path} false, gt: {video_label_ls}, top-5: {cat_ls}, logits: {results}", flush=True)
+        pass
+    results = { 'video_path': video_path, 'video_results': flag, 'cor_num_per_video': cor_num_per_video, 'cnt_num_per_video': cnt_num_per_video}
+    save_json(results, cache_result_path)
+    return results
 
 def human_action(umt_path, video_list, device):
     state_dict = torch.load(umt_path, map_location='cpu')
@@ -74,38 +109,14 @@ def human_action(umt_path, video_list, device):
     cor_num = 0
     video_results = []
     for video_path in tqdm(video_list, disable=get_rank() > 0):
-        cor_num_per_video = 0
-        video_label_ls = video_path.split('/')[-1].lower().split('-')[0].split("person is ")[-1].split('_')[0]
-        cnt += 1
-        images = load_video(video_path, data_transform, num_frames=16)
-        images = images.unsqueeze(0)
-        images = images.to(device)
-        with torch.no_grad():
-            logits = torch.sigmoid(model(images))
-            results, indices = torch.topk(logits, 5, dim=1)
-        indices = indices.squeeze().tolist()
-        results = results.squeeze().tolist()
-        results = [round(f, 4) for f in results]
-        cat_ls = []
-        for i in range(5):
-            if results[i] >= 0.85:
-                cat_ls.append(cat_dict[str(indices[i])])
-        flag = False
-        for cat in cat_ls:
-            if cat == video_label_ls:
-                cor_num += 1
-                cor_num_per_video += 1
-                flag = True
-                # print(f"{cnt}: {video_path} correct, top-5: {cat_ls}, logits: {results}", flush=True)
-                break
-        if flag is False:
-            # print(f"{cnt}: {video_path} false, gt: {video_label_ls}, top-5: {cat_ls}, logits: {results}", flush=True)
-            pass
-        video_results.append({
-            'video_path': video_path, 
-            'video_results': flag,
-            'cor_num_per_video': cor_num_per_video,})
-    # print(f"cor num: {cor_num}, total: {cnt}")
+        cache_video_root = os.path.dirname(video_path)
+        cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+        cache_result_path= os.path.join(cache_video_root+'_results', 'human_action', cache_video_name)
+        results = cal_human_action(video_path, cache_result_path, model, device, data_transform, cat_dict)
+        cor_num+=results['cor_num_per_video']
+        cnt+=results['cnt_num_per_video']
+        video_results.append(results)
+
     acc = cor_num / cnt
     return acc, video_results
 

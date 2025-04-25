@@ -14,7 +14,7 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict, save_json, load_json
 )
 
 
@@ -39,6 +39,28 @@ def get_predict_label(clip_feature, text_feats_tensor, top=5):
     top_probs, top_labels = label_probs.cpu().topk(top, dim=-1)
     return top_probs, top_labels
 
+def get_appearance_style(video_path, cache_result_path, text, clip_model, image_transform, device):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    cur_video = []
+    with torch.no_grad():
+        video_arrays = load_video(video_path, return_tensor=False)
+        images = [Image.fromarray(i) for i in video_arrays]
+        for image in images:
+            image = image_transform(image)
+            image = image.to(device)
+            logits_per_image, logits_per_text = clip_model(image.unsqueeze(0), text)
+            cur_sim = float(logits_per_text[0][0].cpu())
+            cur_sim = cur_sim / 100
+            cur_video.append(cur_sim)
+    
+    video_sim = np.mean(cur_video)
+    results = { 'video_path': video_path,  'video_results': video_sim,  'frame_results': cur_video, 'cur_sim': cur_sim}
+    save_json(results, cache_result_path)
+    return results
+
+
 def appearance_style(clip_model, video_dict, device, sample="rand"):
     sim = 0.0
     cnt = 0
@@ -51,25 +73,14 @@ def appearance_style(clip_model, video_dict, device, sample="rand"):
         text = clip.tokenize([query]).to(device)
         video_list = info['video_list']
         for video_path in video_list:
-            cur_video = []
-            with torch.no_grad():
-                video_arrays = load_video(video_path, return_tensor=False)
-                images = [Image.fromarray(i) for i in video_arrays]
-                for image in images:
-                    image = image_transform(image)
-                    image = image.to(device)
-                    logits_per_image, logits_per_text = clip_model(image.unsqueeze(0), text)
-                    cur_sim = float(logits_per_text[0][0].cpu())
-                    cur_sim = cur_sim / 100
-                    cur_video.append(cur_sim)
-                    sim += cur_sim
-                    cnt +=1
-                video_sim = np.mean(cur_video)
-                video_results.append({
-                    'video_path': video_path, 
-                    'video_results': video_sim, 
-                    'frame_results': cur_video,
-                    'cur_sim': cur_sim})
+            cache_video_root = os.path.dirname(video_path)
+            cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+            cache_result_path= os.path.join(cache_video_root+'_results', 'appearance_style', query, cache_video_name)    
+            results = get_appearance_style(video_path, cache_result_path, text, clip_model, image_transform, device)
+            cur_video = results['frame_results']
+            sim += np.sum(cur_video)
+            cnt += len(cur_video)
+            video_results.append(results)
     sim_per_frame = sim / cnt
     return sim_per_frame, video_results
 

@@ -79,6 +79,19 @@ def parse_args():
         4. 'None': no preprocessing
         """,
     )
+    parser.add_argument(
+        "--part_idx",
+        type=int,
+        required=False,
+        help="the index of the partition",
+    )   
+    parser.add_argument(
+        "--part_num",
+        type=int,
+        required=False,
+        help="the number of partitions",
+    )   
+    
     args = parser.parse_args()
     return args
 
@@ -99,11 +112,13 @@ def main():
 
     my_VBench.evaluate(
         videos_path = args.videos_path,
-        name = f'results_{current_time}',
+        name = f'results',
         dimension_list = args.dimension,
         resolution = args.ratio,
         custom_image_folder = args.custom_image_folder,
         mode=args.mode,
+        part_idx=args.part_idx,
+        partion_num=args.part_num,
         **kwargs
     )
     print('done')

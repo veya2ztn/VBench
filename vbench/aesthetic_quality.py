@@ -14,7 +14,7 @@ from .distributed import (
     all_gather,
     barrier,
     distribute_list_to_rank,
-    gather_list_of_dict,
+    gather_list_of_dict,save_json,load_json
 )
 
 batch_size = 32
@@ -44,6 +44,35 @@ def get_aesthetic_model(cache_folder):
     return m
 
 
+def cal_aesthetic_quality(video_path, cache_result_path, aesthetic_model, clip_model, device):
+    if os.path.exists(cache_result_path):
+        results = load_json(cache_result_path)
+        return results
+    images = load_video(video_path)
+    image_transform = clip_transform(224)
+
+    aesthetic_scores_list = []
+    for i in range(0, len(images), batch_size):
+        image_batch = images[i:i + batch_size]
+        image_batch = image_transform(image_batch)
+        image_batch = image_batch.to(device)
+
+        with torch.no_grad():
+            image_feats = clip_model.encode_image(image_batch).to(torch.float32)
+            image_feats = F.normalize(image_feats, dim=-1, p=2)
+            aesthetic_scores = aesthetic_model(image_feats).squeeze(dim=-1)
+
+        aesthetic_scores_list.append(aesthetic_scores)
+
+    aesthetic_scores = torch.cat(aesthetic_scores_list, dim=0)
+    normalized_aesthetic_scores = aesthetic_scores / 10
+    cur_avg = torch.mean(normalized_aesthetic_scores, dim=0, keepdim=True)
+    results = {'video_path': video_path, 'video_results': cur_avg.item()}
+    save_json(results, cache_result_path)
+    return results
+
+
+import json
 def laion_aesthetic(aesthetic_model, clip_model, video_list, device):
     aesthetic_model.eval()
     clip_model.eval()
@@ -51,28 +80,13 @@ def laion_aesthetic(aesthetic_model, clip_model, video_list, device):
     num = 0
     video_results = []
     for video_path in tqdm(video_list, disable=get_rank() > 0):
-        images = load_video(video_path)
-        image_transform = clip_transform(224)
-
-        aesthetic_scores_list = []
-        for i in range(0, len(images), batch_size):
-            image_batch = images[i:i + batch_size]
-            image_batch = image_transform(image_batch)
-            image_batch = image_batch.to(device)
-
-            with torch.no_grad():
-                image_feats = clip_model.encode_image(image_batch).to(torch.float32)
-                image_feats = F.normalize(image_feats, dim=-1, p=2)
-                aesthetic_scores = aesthetic_model(image_feats).squeeze(dim=-1)
-
-            aesthetic_scores_list.append(aesthetic_scores)
-
-        aesthetic_scores = torch.cat(aesthetic_scores_list, dim=0)
-        normalized_aesthetic_scores = aesthetic_scores / 10
-        cur_avg = torch.mean(normalized_aesthetic_scores, dim=0, keepdim=True)
-        aesthetic_avg += cur_avg.item()
+        cache_video_root = os.path.dirname(video_path)
+        cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
+        cache_result_path= os.path.join(cache_video_root+'_results', 'aesthetic_quality', cache_video_name)
+        results = cal_aesthetic_quality(video_path, cache_result_path, aesthetic_model, clip_model, device)
+        aesthetic_avg += results['video_results']
         num += 1
-        video_results.append({'video_path': video_path, 'video_results': cur_avg.item()})
+        video_results.append(results)
 
     aesthetic_avg /= num
     return aesthetic_avg, video_results
