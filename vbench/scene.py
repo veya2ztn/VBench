@@ -54,6 +54,7 @@ def scene(model, video_dict, device):
     success_frame_count, frame_count = 0, 0
     video_results = []
     transform = tag2text_transform(384)
+    np.random.shuffle(video_dict)
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
             raise "Auxiliary info is not in json, please check your json."

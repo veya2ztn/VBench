@@ -55,6 +55,7 @@ def cal_background_consistency(video_path, cache_result_path, clip_model, image_
     return results
 
 def background_consistency(clip_model, preprocess, video_list, device, read_frame):
+    np.random.shuffle(video_list)
     sim = 0.0
     cnt = 0
     video_results = []

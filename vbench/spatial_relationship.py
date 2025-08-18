@@ -133,6 +133,7 @@ def cal_spatial_relationship(video_path, cache_result_path, model, object_info):
 def spatial_relationship(model, video_dict, device):
     video_results = []
     frame_score_overall = []
+    np.random.shuffle(video_dict)
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
             raise "Auxiliary info is not in json, please check your json."

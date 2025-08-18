@@ -64,7 +64,7 @@ def i2v_subject(model, video_pair_list, device):
 
     image_transform = dino_transform_Image_internet()
     frames_transform = dino_transform_internet()
-
+    if os.getenv('SHUFFLE_MODE'):np.random.shuffle(video_pair_list)
     for image_path, video_path in tqdm(video_pair_list):
         cache_video_root = os.path.dirname(video_path)
         cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')

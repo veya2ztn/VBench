@@ -77,6 +77,7 @@ def cal_human_action(video_path, cache_result_path, model, device, data_transfor
     return results
 
 def human_action(umt_path, video_list, device):
+    
     state_dict = torch.load(umt_path, map_location='cpu')
     model = create_model(
         "vit_large_patch16_224",
@@ -108,6 +109,7 @@ def human_action(umt_path, video_list, device):
     cnt= 0
     cor_num = 0
     video_results = []
+    np.random.shuffle(video_list)
     for video_path in tqdm(video_list, disable=get_rank() > 0):
         cache_video_root = os.path.dirname(video_path)
         cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')

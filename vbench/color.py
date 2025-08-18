@@ -80,6 +80,7 @@ def cal_color(video_path, cache_result_path, model, color_info, object_info):
     return results
 
 def color(model, video_dict, device):
+    np.random.shuffle(video_dict)
     success_frame_count_all, video_count = 0, 0
     video_results = []
     for info in tqdm(video_dict, disable=get_rank() > 0):

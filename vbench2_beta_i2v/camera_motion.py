@@ -192,6 +192,7 @@ def camera_motion(camera, video_list):
         "zoom_out":[],
         "static":[],
     }
+    np.random.shuffle(video_list)
     for video_path in tqdm(video_list):
         cache_video_root = os.path.dirname(video_path)
         cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')

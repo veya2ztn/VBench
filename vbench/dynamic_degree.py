@@ -146,7 +146,7 @@ def cal_dynamic_degree(video_path, cache_result_path, dynamic):
     save_json(results, cache_result_path)
     return results
 def dynamic_degree(dynamic, video_list):
-    
+    np.random.shuffle(video_list)
     sim = []
     video_results = []
     for video_path in tqdm(video_list, disable=get_rank() > 0):

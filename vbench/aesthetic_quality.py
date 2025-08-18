@@ -73,7 +73,9 @@ def cal_aesthetic_quality(video_path, cache_result_path, aesthetic_model, clip_m
 
 
 import json
+import numpy as np
 def laion_aesthetic(aesthetic_model, clip_model, video_list, device):
+    np.random.shuffle(video_list)
     aesthetic_model.eval()
     clip_model.eval()
     aesthetic_avg = 0.0

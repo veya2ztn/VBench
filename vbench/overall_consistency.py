@@ -59,6 +59,7 @@ def overall_consistency(clip_model, video_dict, tokenizer, device, sample="middl
     sim = []
     video_results = []
     image_transform = clip_transform(224)
+    np.random.shuffle(video_dict)
     for info in tqdm(video_dict, disable=get_rank() > 0):
         query = info['prompt']
         # text = clip.tokenize([query]).to(device)

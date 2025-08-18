@@ -66,7 +66,7 @@ class FrameProcess:
             extract.append(frame_list[i])
         return extract
 
-
+import time
 class MotionSmoothness:
     def __init__(self, config, ckpt, device):
         self.device = device
@@ -111,13 +111,16 @@ class MotionSmoothness:
     def motion_score(self, video_path):
         iters = int(self.niters)
         # get inputs
+        time_now = time.time()
         if video_path.endswith('.mp4'):
             frames = self.fp.get_frames(video_path)
         elif os.path.isdir(video_path):
             frames = self.fp.get_frames_from_img_folder(video_path)
         else:
             raise NotImplementedError
+        # print(f'Loading [images] from [{video_path}], the number of images = [{len(frames)}], time cost = [{time.time() - time_now:.2f}s]'); time_now = time.time()
         frame_list = self.fp.extract_frame(frames, start_from=0)
+        # print(f'Extracting [frames] from [{video_path}], the number of frames = [{len(frame_list)}], time cost = [{time.time() - time_now:.2f}s]'); time_now = time.time()
         # print(f'Loading [images] from [{video_path}], the number of images = [{len(frame_list)}]')
         inputs = [img2tensor(frame).to(self.device) for frame in frame_list]
         assert len(inputs) > 1, f"The number of input should be more than one (current {len(inputs)})"
@@ -131,7 +134,7 @@ class MotionSmoothness:
         padding = int(16 / scale)
         padder = InputPadder(inputs[0].shape, padding)
         inputs = padder.pad(*inputs)
-
+        # print(f'Padding [frames] from [{video_path}], time cost = [{time.time() - time_now:.2f}s]'); time_now = time.time()
         # -----------------------  Interpolater ----------------------- 
         # print(f'Start frame interpolation:')
         for i in range(iters):
@@ -144,12 +147,13 @@ class MotionSmoothness:
                     imgt_pred = self.model(in_0, in_1, self.embt, scale_factor=scale, eval=True)['imgt_pred']
                 outputs += [imgt_pred.cpu(), in_1.cpu()]
             inputs = outputs
-
+        # print(f'Interpolating [frames] from [{video_path}], time cost = [{time.time() - time_now:.2f}s]'); time_now = time.time()
         # -----------------------  cal_vfi_score ----------------------- 
         outputs = padder.unpad(*outputs)
         outputs = [tensor2img(out) for out in outputs]
         vfi_score = self.vfi_score(frames, outputs)
         norm = (255.0 - vfi_score)/255.0
+        # print(f'Calculating [motion smoothness] from [{video_path}], time cost = [{time.time() - time_now:.2f}s]'); time_now = time.time()
         return norm
 
 
@@ -178,6 +182,7 @@ def cal_motion_smoothness(video_path, cache_result_path, motion):
 def motion_smoothness(motion, video_list):
     sim = []
     video_results = []
+    np.random.shuffle(video_list)
     for video_path in tqdm(video_list, disable=get_rank() > 0):
         cache_video_root = os.path.dirname(video_path)
         cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')

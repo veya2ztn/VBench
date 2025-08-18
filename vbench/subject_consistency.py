@@ -57,7 +57,7 @@ def cal_subject_consistency(video_path, cache_result_path, model, image_transfor
                 cnt_per_video += 1
         former_image_features = image_features
     sim_per_images = video_sim / (len(images) - 1)
-    results = {'video_path': video_path, 'video_results': sim_per_images, 'cnt_per_video': cnt_per_video}
+    results = {'video_path': video_path, 'video_results': sim_per_images, 'sim': video_sim,'cnt_per_video': cnt_per_video}
     save_json(results, cache_result_path)
     return results
 
@@ -66,12 +66,17 @@ def subject_consistency(model, video_list, device, read_frame):
     cnt = 0
     video_results = []
     image_transform = dino_transform_Image(224) if read_frame else dino_transform(224)
+    np.random.shuffle(video_list)
     for video_path in tqdm(video_list, disable=get_rank() > 0):
         cache_video_root = os.path.dirname(video_path)
         cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')
         cache_result_path= os.path.join(cache_video_root+'_results', 'subject_consistency', cache_video_name)
         results = cal_subject_consistency(video_path, cache_result_path, model, image_transform, device, read_frame)
-        sim += results['video_results']
+        if 'sim' not in results:
+            sim_value = results['video_results']*(results['cnt_per_video'])
+        else:
+            sim_value = results['sim']
+        sim += sim_value
         cnt += results['cnt_per_video']
         video_results.append(results)
     sim_per_frame = sim / cnt

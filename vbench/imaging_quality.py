@@ -52,12 +52,14 @@ def cal_imaging_quality(video_path, cache_result_path, model, device, preprocess
     save_json(results, cache_result_path)
     return results
 
+import numpy as np
 def technical_quality(model, video_list, device, **kwargs):
     if 'imaging_quality_preprocessing_mode' not in kwargs:
         preprocess_mode = 'longer'
     else:
         preprocess_mode = kwargs['imaging_quality_preprocessing_mode']
     video_results = []
+    np.random.shuffle(video_list)
     for video_path in tqdm(video_list, disable=get_rank() > 0):
         cache_video_root = os.path.dirname(video_path)
         cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')

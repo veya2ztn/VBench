@@ -61,6 +61,7 @@ def cal_temporal_flickering(video_path, cache_result_path):
 def temporal_flickering(video_list):
     sim = []
     video_results = []
+    np.random.shuffle(video_list)
     for video_path in tqdm(video_list, disable=get_rank() > 0):
         cache_video_root = os.path.dirname(video_path)
         cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')

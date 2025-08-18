@@ -64,7 +64,7 @@ def i2v_background(dream_model, video_pair_list, device):
 
     image_transform = dreamsim_transform_Image(224)
     frames_transform = dreamsim_transform(224)
-
+    if os.getenv('SHUFFLE_MODE'):np.random.shuffle(video_pair_list)
     for image_path, video_path in tqdm(video_pair_list):
         cache_video_root = os.path.dirname(video_path)
         cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')

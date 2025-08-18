@@ -66,12 +66,14 @@ def appearance_style(clip_model, video_dict, device, sample="rand"):
     cnt = 0
     video_results = []
     image_transform = clip_transform_Image(224)
+    np.random.shuffle(video_dict)
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
             raise "Auxiliary info is not in json, please check your json."
         query = info['auxiliary_info']['appearance_style']
         text = clip.tokenize([query]).to(device)
         video_list = info['video_list']
+        
         for video_path in video_list:
             cache_video_root = os.path.dirname(video_path)
             cache_video_name = os.path.basename(video_path).replace('.mp4', '.json')

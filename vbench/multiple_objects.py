@@ -64,6 +64,7 @@ def cal_multiple_objects(video_path, cache_result_path, model, object_info):
 def multiple_objects(model, video_dict, device):
     success_frame_count, frame_count = 0,0
     video_results = []
+    np.random.shuffle(video_dict)
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
             raise "Auxiliary info is not in json, please check your json."
